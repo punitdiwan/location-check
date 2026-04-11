@@ -1,31 +1,25 @@
 import http from "http";
 import https from "https";
 
-function getIP() {
-  return new Promise((resolve, reject) => {
-    http.get("http://ifconfig.me/ip", (res) => {
-      let data = "";
+// ✅ In-memory cache for geo results
+const geoCache = new Map();
 
-      res.on("data", chunk => data += chunk);
-
-      res.on("end", () => resolve(data.trim()));
-      res.on("error", reject);
-    }).on("error", reject);
-  });
-}
+// Optional: TTL for cache (10 minutes)
+const CACHE_TTL = 10 * 60 * 1000;
 
 function getGeo(ip) {
   return new Promise((resolve, reject) => {
     https.get(`https://ipinfo.io/${ip}/json`, (res) => {
       let data = "";
 
-      res.on("data", chunk => data += chunk);
+      res.on("data", chunk => (data += chunk));
 
       res.on("end", () => {
         try {
-          resolve(JSON.parse(data));
-        } catch (e) {
-          reject(e);
+          const parsed = JSON.parse(data);
+          resolve(parsed);
+        } catch (err) {
+          reject(err);
         }
       });
 
@@ -34,38 +28,77 @@ function getGeo(ip) {
   });
 }
 
+// ✅ Cached geo lookup
+async function getGeoCached(ip) {
+  const now = Date.now();
+
+  if (geoCache.has(ip)) {
+    const { data, timestamp } = geoCache.get(ip);
+
+    // Return cached if not expired
+    if (now - timestamp < CACHE_TTL) {
+      return data;
+    }
+  }
+
+  // Fetch fresh data
+  const geo = await getGeo(ip);
+
+  geoCache.set(ip, {
+    data: geo,
+    timestamp: now,
+  });
+
+  return geo;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
-    const ip = await getIP();
-    const geo = await getGeo(ip);
+    // ✅ Get real client IP (behind CDN / proxy)
+    const ip =
+      req.headers["x-forwarded-for"]?.split(",")[0]?.trim() ||
+      req.socket.remoteAddress ||
+      "unknown";
 
-    // ✅ Set cache headers correctly
+    // ✅ Get geo (cached)
+    const geo = await getGeoCached(ip);
+
+    // ✅ CDN + browser caching
     res.setHeader(
       "Cache-Control",
-      "public, s-max-age=300, max-age=300, stale-while-revalidate=300"
+      "public, s-max-age=600, max-age=300, stale-while-revalidate=600"
     );
 
     res.setHeader("Content-Type", "application/json");
+
+    // Debug header (to check if origin was hit)
     res.setHeader("x-debug", "origin-server");
 
-    res.end(JSON.stringify({
-      railway_ip: ip,
-      location: geo.city,
-      region: geo.region,
-      country: geo.country,
-      org: geo.org
-    }, null, 2));
-
+    res.end(
+      JSON.stringify(
+        {
+          ip,
+          location: geo.city || "N/A",
+          region: geo.region || "N/A",
+          country: geo.country || "N/A",
+          org: geo.org || "N/A",
+        },
+        null,
+        2
+      )
+    );
   } catch (err) {
-    console.error(err);
+    console.error("Error:", err);
 
     res.statusCode = 500;
+    res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify({ error: "Internal Server Error" }));
   }
 });
 
+// ✅ Start server
 const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log("Server running on port", PORT);
+  console.log(`Server running on port ${PORT}`);
 });
