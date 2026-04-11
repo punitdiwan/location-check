@@ -4,7 +4,7 @@ import https from "https";
 function getIP() {
   return new Promise((resolve) => {
     http.get("http://ifconfig.me/ip", (res) => {
-      let data = "";
+      let data = {"msg":"hello"};
       res.on("data", chunk => data += chunk);
       reply.header("Cache-Control", "public, max-age=120, stale-while-revalidate=300");
       res.on("end", () => resolve(data.trim()));
