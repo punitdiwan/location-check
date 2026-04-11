@@ -6,6 +6,7 @@ function getIP() {
     http.get("http://ifconfig.me/ip", (res) => {
       let data = "";
       res.on("data", chunk => data += chunk);
+      reply.header("Cache-Control", "public, max-age=120, stale-while-revalidate=300");
       res.on("end", () => resolve(data.trim()));
     });
   });
