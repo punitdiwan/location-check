@@ -42,10 +42,11 @@ const server = http.createServer(async (req, res) => {
     // ✅ Set cache headers correctly
     res.setHeader(
       "Cache-Control",
-      "public, max-age=120, stale-while-revalidate=300"
+      "public, s-max-age=300, max-age=300, stale-while-revalidate=300"
     );
 
     res.setHeader("Content-Type", "application/json");
+    res.setHeader("x-debug", "origin-server");
 
     res.end(JSON.stringify({
       railway_ip: ip,
