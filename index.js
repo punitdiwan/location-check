@@ -78,6 +78,7 @@ const server = http.createServer(async (req, res) => {
       JSON.stringify(
         {
           ip,
+          msg: "hello",
           location: geo.city || "N/A",
           region: geo.region || "N/A",
           country: geo.country || "N/A",
