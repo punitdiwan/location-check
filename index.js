@@ -12,4 +12,4 @@ app.get("/data", async (req, res) => {
   });
 });
 
-app.listen(3000, () => console.log("Running"));
+app.listen(8080, () => console.log("Running"));
